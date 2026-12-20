@@ -1,0 +1,6 @@
+{
+  "name": "زغروطه سوشيال",
+  "description": "متجر موثوق لبيع وشراء صفحات وحسابات السوشيال ميديا الجاهزة والموثقة مع ضمان نقل الملكية الآمن.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

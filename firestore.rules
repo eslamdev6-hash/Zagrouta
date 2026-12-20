@@ -1,0 +1,342 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'eslamdev6@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPlatform(p) {
+      return p in ['instagram', 'tiktok', 'youtube', 'facebook', 'snapchat', 'x'];
+    }
+
+    function isValidCategory(c) {
+      return c in ['food', 'fashion', 'tech', 'travel', 'home', 'business', 'sports', 'beauty', 'lifestyle'];
+    }
+
+    function isValidPageStatus(s) {
+      return s in ['available', 'reserved', 'sold'];
+    }
+
+    function isValidOrderStatus(s) {
+      return s in ['pending', 'transferring', 'completed', 'cancelled'];
+    }
+
+    function isValidPaymentMethod(m) {
+      return m in ['vodafone_cash', 'instapay', 'bank_transfer', 'escrow_inspection'];
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 5 && email.size() <= 120 && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidSafeImageUrl(url) {
+      return url is string && url.size() <= 300 && (
+        url == '' ||
+        url.matches('^/src/assets/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$') ||
+        url.matches('^https://[^\\s]+$')
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidSocialPage(data) {
+      return data.keys().hasAll([
+          'title', 'handle', 'platform', 'category', 'price', 'followers',
+          'engagementRate', 'monthlyReach', 'audienceCountry', 'createdYear',
+          'monetized', 'verifiedBadge', 'transferMethod', 'description',
+          'imageUrl', 'status', 'featured', 'sellerId', 'sellerName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'handle', 'platform', 'category', 'price', 'followers',
+          'engagementRate', 'monthlyReach', 'audienceCountry', 'createdYear',
+          'monetized', 'verifiedBadge', 'transferMethod', 'description',
+          'imageUrl', 'status', 'featured', 'sellerId', 'sellerName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 4 && data.title.size() <= 100
+        && data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 50 && data.handle.matches('^@[a-zA-Z0-9._\\-]+$')
+        && isValidPlatform(data.platform)
+        && isValidCategory(data.category)
+        && (data.price is int || data.price is float) && data.price >= 100 && data.price <= 50000000
+        && (data.followers is int || data.followers is float) && data.followers >= 100 && data.followers <= 500000000
+        && (data.engagementRate is int || data.engagementRate is float) && data.engagementRate >= 0 && data.engagementRate <= 100
+        && (data.monthlyReach is int || data.monthlyReach is float) && data.monthlyReach >= 0 && data.monthlyReach <= 1000000000
+        && data.audienceCountry is string && data.audienceCountry.size() >= 2 && data.audienceCountry.size() <= 40
+        && (data.createdYear is int || data.createdYear is float) && data.createdYear >= 2005 && data.createdYear <= 2030
+        && data.monetized is bool
+        && data.verifiedBadge is bool
+        && data.transferMethod is string && data.transferMethod.size() >= 3 && data.transferMethod.size() <= 120
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 1000
+        && isValidSafeImageUrl(data.imageUrl)
+        && isValidPageStatus(data.status)
+        && data.featured is bool
+        && isValidId(data.sellerId)
+        && data.sellerName is string && data.sellerName.size() >= 2 && data.sellerName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderCode', 'pageId', 'pageTitle', 'pageHandle', 'platform', 'price',
+          'buyerId', 'sellerId', 'buyerName', 'buyerPhone', 'buyerEmail',
+          'paymentMethod', 'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderCode', 'pageId', 'pageTitle', 'pageHandle', 'platform', 'price',
+          'buyerId', 'sellerId', 'buyerName', 'buyerPhone', 'buyerEmail',
+          'paymentMethod', 'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 24 && data.orderCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.pageId)
+        && data.pageTitle is string && data.pageTitle.size() >= 4 && data.pageTitle.size() <= 100
+        && data.pageHandle is string && data.pageHandle.size() >= 2 && data.pageHandle.size() <= 50 && data.pageHandle.matches('^@[a-zA-Z0-9._\\-]+$')
+        && isValidPlatform(data.platform)
+        && (data.price is int || data.price is float) && data.price >= 100 && data.price <= 50000000
+        && isValidId(data.buyerId)
+        && isValidId(data.sellerId)
+        && data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 80
+        && data.buyerPhone is string && data.buyerPhone.size() >= 8 && data.buyerPhone.size() <= 24 && data.buyerPhone.matches('^[0-9+\\-\\s]+$')
+        && isValidEmail(data.buyerEmail)
+        && isValidPaymentMethod(data.paymentMethod)
+        && data.notes is string && data.notes.size() <= 500
+        && isValidOrderStatus(data.status)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'phone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80
+        && isValidEmail(data.email)
+        && data.phone is string && data.phone.size() <= 24
+        && (data.phone == '' || data.phone.matches('^[0-9+\\-\\s]+$'))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedPage(data) {
+      return data.keys().hasAll(['pageId', 'createdAt'])
+        && data.keys().hasOnly(['pageId', 'createdAt'])
+        && isValidId(data.pageId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStoreMeta(data) {
+      return data.keys().hasAll(['seeded', 'seededCount', 'updatedAt'])
+        && data.keys().hasOnly(['seeded', 'seededCount', 'updatedAt'])
+        && data.seeded is bool
+        && (data.seededCount is int || data.seededCount is float) && data.seededCount >= 0 && data.seededCount <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function orderMatchesAuthoritativePage(orderData) {
+      let pagePath = /databases/$(database)/documents/pages/$(orderData.pageId);
+      return exists(pagePath)
+        && get(pagePath).data.status == 'available'
+        && orderData.price == get(pagePath).data.price
+        && orderData.sellerId == get(pagePath).data.sellerId
+        && orderData.platform == get(pagePath).data.platform
+        && orderData.pageHandle == get(pagePath).data.handle;
+    }
+
+    // --- Startup Connection Check (Read-only) ---
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // --- Admin Registry (Read own only; managed outside client SDK) ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, write: if false;
+    }
+
+    // --- Store Metadata (Sentinel Flags) ---
+    match /storeMeta/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(docId) && isValidStoreMeta(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(docId) && isValidStoreMeta(incoming()) && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'seededCount', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // --- Social Media Pages Catalog (Public read, zero PII) ---
+    match /pages/{pageId} {
+      allow get: if isValidId(pageId);
+      allow list: if resource.data.status in ['available', 'reserved', 'sold'];
+
+      allow create: if isVerified()
+        && isValidId(pageId)
+        && isValidSocialPage(incoming())
+        && incoming().sellerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (incoming().featured == false && incoming().status == 'available'));
+
+      allow update: if isVerified()
+        && isValidId(pageId)
+        && isValidSocialPage(incoming())
+        && incoming().sellerId == existing().sellerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'handle', 'platform', 'category', 'price', 'followers',
+            'engagementRate', 'monthlyReach', 'audienceCountry', 'createdYear',
+            'monetized', 'verifiedBadge', 'transferMethod', 'description',
+            'imageUrl', 'status', 'featured', 'sellerName', 'updatedAt'
+          ]))
+          ||
+          (existing().sellerId == request.auth.uid
+            && existing().status != 'sold'
+            && incoming().featured == existing().featured
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'price', 'followers', 'engagementRate', 'monthlyReach',
+              'audienceCountry', 'monetized', 'verifiedBadge', 'transferMethod',
+              'description', 'imageUrl', 'status', 'sellerName', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isVerified()
+        && isValidId(pageId)
+        && (isAdmin() || (existing().sellerId == request.auth.uid && existing().status != 'sold'));
+    }
+
+    // --- Orders (Strict PII Isolation & Authoritative Price/Seller Checks) ---
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (
+        existing().buyerId == request.auth.uid ||
+        existing().sellerId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.buyerId == request.auth.uid ||
+        resource.data.sellerId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isVerified()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().buyerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && orderMatchesAuthoritativePage(incoming());
+
+      allow update: if isVerified()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().orderCode == existing().orderCode
+        && incoming().pageId == existing().pageId
+        && incoming().price == existing().price
+        && incoming().buyerId == existing().buyerId
+        && incoming().sellerId == existing().sellerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Admin override
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+          ||
+          // Buyer cancels own pending order
+          (existing().buyerId == request.auth.uid
+            && existing().status == 'pending'
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ||
+          // Seller advances active (non-terminal) order status
+          (existing().sellerId == request.auth.uid
+            && existing().status != 'completed'
+            && existing().status != 'cancelled'
+            && (
+              (existing().status == 'pending' && incoming().status in ['transferring', 'cancelled']) ||
+              (existing().status == 'transferring' && incoming().status in ['completed', 'cancelled'])
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // --- Private User Profiles (PII Isolated) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // --- Saved Pages Subcollection ---
+      match /savedPages/{pageId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(pageId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(pageId)
+          && request.auth.uid == userId
+          && isValidSavedPage(incoming())
+          && incoming().pageId == pageId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/pages/$(pageId));
+
+        allow update: if false;
+
+        allow delete: if isVerified() && isValidId(userId) && isValidId(pageId) && request.auth.uid == userId;
+      }
+    }
+  }
+}
